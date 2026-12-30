@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Are these two clips the same video? Compare them frame by frame</title>
+<meta name="description" content="Load two video files and see whether one is a copy of the other, even if it was compressed, mirrored, captioned or given black bars. Files stay on your device.">
+<link rel="canonical" href="https://zqfgyshj1992-web.github.io/same-clip-check/">
+<style>
+:root{color-scheme:light dark}
+body{font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1rem 4rem}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 .6rem}h2{font-size:1.25rem;margin:2.2rem 0 .4rem}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{box-sizing:border-box;width:100%;padding:.5rem .6rem;border:1px solid #8888;border-radius:6px;background:transparent}
+button,a.b{display:inline-block;padding:.4rem 1rem;margin:.5rem .4rem 0 0;border-radius:6px;border:1px solid #8888;background:transparent;cursor:pointer;color:inherit;text-decoration:none}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:1rem;font-size:15px}
+th,td{text-align:left;padding:.5rem .6rem;border-bottom:1px solid #8884;vertical-align:top}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1rem}
+#out{font-size:1.15rem;margin-top:1rem;min-height:2rem}
+</style>
+</head>
+<body>
+<h1>Are these two clips the same video?</h1>
+<p>Load two files. The page compares up to 40 seconds of each and tells you whether one looks like a copy of the other, and where it starts. Compression, black bars, small crops and mirroring don't usually throw it off.</p>
+<div class="two">
+<label>First clip<input type="file" id="a" accept="video/*"></label>
+<label>Second clip<input type="file" id="b" accept="video/*"></label>
+</div>
+<button id="go">Compare</button>
+<div id="out" aria-live="polite"></div>
+
+<h2>How to read the score</h2>
+<p>Each frame becomes 64 yes-or-no answers about which side of a cell is brighter. The score is how many of the 64 differ on average. Zero is the same picture.</p>
+<div class="wrap"><table>
+<tr><th>Score</th><th>Meaning</th></tr>
+<tr><td>0 to 10</td><td>Very likely the same footage</td></tr>
+<tr><td>10 to 20</td><td>Unclear. Watch both side by side.</td></tr>
+<tr><td>Over 20</td><td>No match found</td></tr>
+</table></div>
+
+<h2>How well it did in our test</h2>
+<p>We took four short clips (a NASA rocket launch, two aerial shots and a screen recording) and made 12 edited copies of each. Of the 48 copies, 35 scored 10 or less, 9 landed in the unclear band and 4 were missed. We also ran 8 comparisons between different clips, and every one scored above 23.</p>
+<p>The misses were heavy crops. Cutting 15% off each side put most copies in the unclear band, and cutting 25% broke the match on three of the four clips. The screen recording did worst because so much of it is blank. Four clips is a small set, so treat the bands as a guide.</p>
+
+<h2>What it can't tell you</h2>
+<ul>
+<li>Which clip came first. A match only shows that they share footage. For post links, try <a href="https://zqfgyshj1992-web.github.io/which-post-came-first/">Which post came first?</a></li>
+<li>Whether a heavily re-edited video contains your clip. At least half of the shorter file has to line up in one piece.</li>
+<li>The exact start time in slow footage. With a drifting aerial shot it was off by up to 2.5 seconds, and with sped-up copies the start is only approximate.</li>
+</ul>
+
+<h2>If you only have one of the clips</h2>
+<p>This page needs both files. To look for other copies online, save a clear frame and search it with Google Lens, or use <a href="https://revideosearch.com/">RevideoSearch</a>, which we make. It takes the clip itself and looks up several scenes. The first search is free with a Google sign-in.</p>
+
+<p>Both files stay on your device. The matching code and the test script are on <a href="https://github.com/zqfgyshj1992-web/same-clip-check">GitHub</a> (MIT). Written with help from an AI model, Claude. December 2026.</p>
+<script src="match.js"></script>
+<script>
+const $=i=>document.getElementById(i),FPS=4,MAX=40;
+async function frames(file,say){
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(file);
+  try{
+    await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error(file.name+' could not be opened. This browser may not support its format.'))});
+    let len=v.duration;
+    if(!isFinite(len)){v.currentTime=1e7;await new Promise(r=>v.onseeked=r);len=v.duration;if(!isFinite(len))len=v.currentTime}
+    const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';
+    const n=Math.floor(Math.min(len,MAX)*FPS),out=[];
+    for(let i=0;i<n;i++){
+      v.currentTime=Math.min(i/FPS+.01,len-.02);await new Promise(r=>v.onseeked=r);
+      x.drawImage(v,0,0,W,H);const d=x.getImageData(0,0,W,H).data,g=new Uint8Array(W*H);
+      for(let p=0;p<g.length;p++)g[p]=.299*d[p*4]+.587*d[p*4+1]+.114*d[p*4+2];
+      out.push(g);if(i%8===0)say(Math.round(i/n*100));
+    }
+    return out;
+  }finally{URL.revokeObjectURL(v.src)}
+}
+$('go').onclick=async()=>{
+  const A=$('a').files[0],B=$('b').files[0],o=$('out');if(!A||!B){o.textContent='Choose two files first.';return}
+  $('go').disabled=true;
+  try{
+    const a=await frames(A,p=>o.textContent='Reading the first clip, '+p+'%'),b=await frames(B,p=>o.textContent='Reading the second clip, '+p+'%');
+    const r=compare(a,b);
+    if(!r){o.textContent='Not enough usable frames. The clips need at least a second or two of picture that is not blank.';return}
+    const s=r.bits.toFixed(1),t=Math.abs(r.offset/FPS).toFixed(1);
+    const where=Math.abs(r.offset)<2?' They start at about the same moment.':r.offset>0?` The first clip starts about ${t} s into the second.`:` The second clip starts about ${t} s into the first.`;
+    o.textContent=r.bits<=10?`Very likely the same footage (score ${s}).${r.mirrored?' One of them is mirrored.':''}${where}`:r.bits<=20?`Unclear (score ${s}). Watch both side by side before deciding.`:`No match found (score ${s}).`;
+  }catch(e){o.textContent=e.message}finally{$('go').disabled=false}
+};
+</script>
+</body>
+</html>
